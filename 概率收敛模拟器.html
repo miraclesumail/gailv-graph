@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>概率收敛模拟器</title>
+<meta name="description" content="概率模拟工具：每次随机生成1到10的整数，小于等于阈值算命中。用曲线展示累计命中次数或命中率，并与理论概率直线对比，演示大数定律。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #e7ebf1;
+  --ink: #162033;
+  --mute: #5c6b82;
+  --panel: #f7f9fc;
+  --rule: #c5cedc;
+  --trace: #2457e6;
+  --theory: #c45c26;
+  --hit: #1f7a45;
+  --miss: #b42318;
+  --lock: #1f7a45;
+  --shadow: 0 1px 0 rgba(22, 32, 51, 0.04), 0 10px 28px rgba(22, 32, 51, 0.06);
+  --radius: 12px;
+  --font-display: "Fraunces", "Songti SC", serif;
+  --font-body: "Source Sans 3", "PingFang SC", "Noto Sans SC", sans-serif;
+  --font-mono: "IBM Plex Mono", "SF Mono", ui-monospace, monospace;
+  color-scheme: light dark;
+  box-sizing: border-box;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #121820;
+    --ink: #e8eef8;
+    --mute: #8b9bb3;
+    --panel: #1a222e;
+    --rule: #2c384c;
+    --trace: #6b93ff;
+    --theory: #ff9a5c;
+    --hit: #69db7c;
+    --miss: #ff8787;
+    --lock: #69db7c;
+    --shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: #121820;
+  --ink: #e8eef8;
+  --mute: #8b9bb3;
+  --panel: #1a222e;
+  --rule: #2c384c;
+  --trace: #6b93ff;
+  --theory: #ff9a5c;
+  --hit: #69db7c;
+  --miss: #ff8787;
+  --lock: #69db7c;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html, body { margin: 0; min-height: 100%; }
+
+body {
+  background:
+    linear-gradient(180deg, rgba(36, 87, 230, 0.035), transparent 28%),
+    var(--paper);
+  background-attachment: fixed;
+  color: var(--ink);
+  font: 15px/1.55 var(--font-body);
+  padding:
+    max(18px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+
+/* Faint graph-paper grid on the page */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0.45;
+  background-image:
+    linear-gradient(var(--rule) 1px, transparent 1px),
+    linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, black 20%, transparent 75%);
+}
+
+.wrap {
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+.hero {
+  margin-bottom: 1rem;
+}
+
+.hero h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.55rem, 3.5vw, 2rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.hero__lede {
+  margin: 0.45rem 0 0;
+  max-width: 38rem;
+  color: var(--mute);
+  font-size: 0.95rem;
+}
+
+.panel {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin-bottom: 0.85rem;
+}
+
+.instrument {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 0.85rem;
+  align-items: end;
+  padding: 0.95rem 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.field span {
+  color: var(--mute);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+select,
+button {
+  font: inherit;
+  font-size: 0.92rem;
+  min-height: 2.25rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  color: var(--ink);
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+
+select {
+  min-width: 5.5rem;
+  cursor: pointer;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--mute) 50%),
+    linear-gradient(135deg, var(--mute) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 1.7rem;
+}
+
+button { cursor: pointer; font-weight: 600; }
+
+button:hover { border-color: color-mix(in srgb, var(--trace) 35%, var(--rule)); }
+
+button:focus-visible,
+select:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--trace) 28%, transparent);
+  border-color: color-mix(in srgb, var(--trace) 50%, var(--rule));
+}
+
+.btn-primary {
+  background: var(--trace);
+  border-color: var(--trace);
+  color: #fff;
+}
+
+.btn-primary:hover {
+  filter: brightness(1.05);
+  border-color: var(--trace);
+}
+
+.btn-ghost {
+  background: transparent;
+}
+
+.instrument__actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+body.is-running .btn-primary {
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+body.is-running .instrument {
+  animation: instrument-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes instrument-pulse {
+  0%, 100% { box-shadow: inset 0 0 0 0 transparent; }
+  50% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--trace) 22%, transparent); }
+}
+
+.chart-card {
+  padding: 0.85rem 0.9rem 0.75rem;
+  overflow: hidden;
+}
+
+.chart-stage {
+  position: relative;
+}
+
+canvas {
+  width: 100%;
+  height: min(42vh, 320px);
+  display: block;
+  touch-action: pan-y;
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--paper) 65%, var(--panel)), var(--panel));
+}
+
+.tip {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.75rem;
+  font-family: var(--font-mono);
+  line-height: 1.55;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+
+.tip b { font-weight: 600; color: var(--ink); }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+  margin-top: 0.55rem;
+  color: var(--mute);
+  font-size: 0.78rem;
+}
+
+.legend i {
+  display: inline-block;
+  width: 18px;
+  height: 3px;
+  vertical-align: middle;
+  margin-right: 0.35rem;
+  border-radius: 2px;
+}
+
+.legend__lock {
+  margin-left: auto;
+  color: var(--lock);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 280ms ease, transform 280ms ease;
+}
+
+.chart-card.is-locked .legend__lock {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.lock-badge {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.85rem;
+  z-index: 1;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--lock) 40%, var(--rule));
+  background: color-mix(in srgb, var(--lock) 12%, var(--panel));
+  color: var(--lock);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+  transition: opacity 320ms ease, transform 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.chart-card.is-locked .lock-badge {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.chart-card.is-locking {
+  animation: card-lock-nudge 700ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@keyframes card-lock-nudge {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.01); }
+  100% { transform: scale(1); }
+}
+
+.readout {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 1.15fr) repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+  padding: 0.75rem 0.9rem;
+}
+
+.readout__cell {
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--paper) 55%, var(--panel));
+  min-width: 0;
+}
+
+.readout__label {
+  display: block;
+  color: var(--mute);
+  font-size: 0.68rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 0.2rem;
+}
+
+.readout__value {
+  font-family: var(--font-mono);
+  font-size: 1.05rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.gap {
+  border-color: color-mix(in srgb, var(--trace) 22%, var(--rule));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--trace) 8%, var(--panel)), var(--panel));
+}
+
+.gap__meta {
+  display: block;
+  margin-top: 0.15rem;
+  min-height: 1em;
+  color: var(--mute);
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+}
+
+.gap.is-locked {
+  border-color: color-mix(in srgb, var(--lock) 45%, var(--rule));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--lock) 14%, var(--panel)), var(--panel));
+  box-shadow: inset 3px 0 0 var(--lock);
+}
+
+.gap.is-locked .readout__value { color: var(--lock); }
+
+.gap.is-locking .readout__value {
+  animation: gap-pop 420ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@keyframes gap-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+.table-card { padding: 0; }
+
+.table-card__head {
+  padding: 0.7rem 1rem 0.45rem;
+  color: var(--mute);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tw {
+  max-height: 280px;
+  overflow: auto;
+  border-top: 1px solid var(--rule);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+th, td {
+  padding: 0.45rem 0.75rem;
+  text-align: center;
+  border-bottom: 1px solid color-mix(in srgb, var(--rule) 75%, transparent);
+}
+
+th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  color: var(--mute);
+  font-weight: 500;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.h { color: var(--hit); font-weight: 600; }
+.m { color: var(--miss); font-weight: 600; }
+
+tr.is-fresh td {
+  animation: row-in 150ms ease both;
+}
+
+@keyframes row-in {
+  from { opacity: 0; transform: translateY(6px); background: color-mix(in srgb, var(--trace) 10%, transparent); }
+  to { opacity: 1; transform: none; background: transparent; }
+}
+
+@media (max-width: 720px) {
+  .instrument__actions { margin-left: 0; width: 100%; }
+  .instrument__actions button { flex: 1; }
+  .readout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gap { grid-column: 1 / -1; }
+  canvas { height: min(38vh, 280px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.is-running .instrument,
+  .chart-card.is-locking,
+  .gap.is-locking .readout__value,
+  tr.is-fresh td {
+    animation: none !important;
+  }
+  .legend__lock,
+  .lock-badge,
+  .chart-card.is-locked .lock-badge {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <h1>概率收敛模拟器</h1>
+    <p class="hero__lede">每次随机抽取 1–10，数值 ≤ 阈值记为命中。看着经验曲线如何贴向理论概率——这就是大数定律。</p>
+  </header>
+
+  <section class="panel instrument" aria-label="模拟参数">
+    <label class="field">
+      <span>试验次数</span>
+      <select id="n" aria-label="试验次数">
+        <option>100</option><option>200</option><option>300</option><option>400</option>
+        <option selected>500</option><option>600</option><option>1000</option><option>5000</option>
+      </select>
+    </label>
+    <label class="field">
+      <span>命中条件 · 随机 ≤</span>
+      <select id="k" aria-label="命中阈值">
+        <option>1</option><option>2</option><option>3</option><option>4</option>
+        <option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option>
+      </select>
+    </label>
+    <label class="field">
+      <span>纵轴</span>
+      <select id="mode" aria-label="纵轴模式">
+        <option value="c">命中次数</option>
+        <option value="r">命中率</option>
+      </select>
+    </label>
+    <div class="instrument__actions">
+      <button class="btn-primary" id="go" type="button">开始</button>
+      <button class="btn-ghost" id="rs" type="button">重置</button>
+    </div>
+  </section>
+
+  <section class="panel chart-card" id="chart-card">
+    <div class="lock-badge" aria-hidden="true">LOCKED · rate = p</div>
+    <div class="chart-stage">
+      <canvas id="cv" role="img" aria-label="命中曲线与理论线对比图"></canvas>
+      <div class="tip" id="tip" hidden></div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--trace)"></i>实际曲线</span>
+      <span><i style="background:var(--theory)"></i>理论线</span>
+      <span class="legend__lock" id="legend-lock">本次命中率与理论值一致</span>
+    </div>
+  </section>
+
+  <section class="panel readout" aria-live="polite">
+    <div class="readout__cell gap" id="gap-cell">
+      <span class="readout__label">收敛差 Gap</span>
+      <span class="readout__value" id="sg">—</span>
+      <span class="gap__meta" id="gap-meta">|命中率 − 理论|</span>
+    </div>
+    <div class="readout__cell">
+      <span class="readout__label">已试</span>
+      <span class="readout__value" id="sn">0</span>
+    </div>
+    <div class="readout__cell">
+      <span class="readout__label">命中</span>
+      <span class="readout__value" id="sh">0</span>
+    </div>
+    <div class="readout__cell">
+      <span class="readout__label">命中率</span>
+      <span class="readout__value" id="sr">—</span>
+    </div>
+    <div class="readout__cell">
+      <span class="readout__label">理论</span>
+      <span class="readout__value" id="sp">50%</span>
+    </div>
+  </section>
+
+  <section class="panel table-card">
+    <div class="table-card__head">试验记录</div>
+    <div class="tw">
+      <table>
+        <thead>
+          <tr>
+            <th>第几次</th>
+            <th>随机数</th>
+            <th>结果</th>
+            <th>累计命中</th>
+          </tr>
+        </thead>
+        <tbody id="tb"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var cv = $("cv");
+  var cx = cv.getContext("2d");
+  var chartCard = $("chart-card");
+  var gapCell = $("gap-cell");
+  var hits = [];
+  var nums = [];
+  var N = 500;
+  var K = 5;
+  var timer = null;
+  var hv = -1;
+  var locked = false;
+  var lockFlash = 0;
+  var lockTimer = null;
+  var G = { L: 48, T: 16, pw: 1, ph: 1 };
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function css(v) {
+    return getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  }
+
+  function clearLock() {
+    locked = false;
+    lockFlash = 0;
+    if (lockTimer) {
+      clearTimeout(lockTimer);
+      lockTimer = null;
+    }
+    chartCard.classList.remove("is-locked", "is-locking");
+    gapCell.classList.remove("is-locked", "is-locking");
+    $("gap-meta").textContent = "|命中率 − 理论|";
+  }
+
+  function triggerLock() {
+    locked = true;
+    lockFlash = reduceMotion ? 0 : 1;
+    chartCard.classList.add("is-locked", "is-locking");
+    gapCell.classList.add("is-locked", "is-locking");
+    $("gap-meta").textContent = "精确收敛";
+    if (lockTimer) clearTimeout(lockTimer);
+    lockTimer = setTimeout(function () {
+      chartCard.classList.remove("is-locking");
+      gapCell.classList.remove("is-locking");
+      lockFlash = 0;
+      draw();
+    }, reduceMotion ? 0 : 700);
+    draw();
+  }
+
+  function draw() {
+    var dpr = window.devicePixelRatio || 1;
+    var W = cv.clientWidth;
+    var H = cv.clientHeight;
+    cv.width = W * dpr;
+    cv.height = H * dpr;
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx.clearRect(0, 0, W, H);
+
+    var m = $("mode").value;
+    var p = K / 10;
+    var L = 48, R = 14, T = 16, B = 28;
+    var pw = W - L - R;
+    var ph = H - T - B;
+    var ymax = m === "c" ? N : 1;
+    G = { L: L, T: T, pw: pw, ph: ph };
+
+    function X(i) { return L + pw * i / N; }
+    function Y(v) { return T + ph * (1 - v / ymax); }
+
+    // Plot panel fill
+    cx.fillStyle = css("--panel");
+    cx.globalAlpha = 0.35;
+    cx.fillRect(L, T, pw, ph);
+    cx.globalAlpha = 1;
+
+    // Grid
+    cx.font = '11px "IBM Plex Mono", monospace';
+    cx.fillStyle = css("--mute");
+    cx.strokeStyle = css("--rule");
+    cx.lineWidth = 1;
+    for (var g = 0; g <= 5; g++) {
+      var v = ymax * g / 5;
+      var y = Y(v);
+      cx.beginPath();
+      cx.moveTo(L, y);
+      cx.lineTo(W - R, y);
+      cx.stroke();
+      cx.textAlign = "right";
+      cx.fillText(m === "c" ? Math.round(v) : Math.round(v * 100) + "%", L - 6, y + 4);
+    }
+    for (g = 0; g <= 5; g++) {
+      var x = L + pw * g / 5;
+      cx.beginPath();
+      cx.moveTo(x, T);
+      cx.lineTo(x, T + ph);
+      cx.globalAlpha = 0.45;
+      cx.stroke();
+      cx.globalAlpha = 1;
+      cx.textAlign = "center";
+      cx.fillText(String(Math.round(N * g / 5)), x, H - 8);
+    }
+
+    // Theory line
+    cx.lineWidth = 1.6;
+    cx.strokeStyle = css("--theory");
+    cx.setLineDash([5, 4]);
+    cx.beginPath();
+    if (m === "c") {
+      cx.moveTo(X(0), Y(0));
+      cx.lineTo(X(N), Y(N * p));
+    } else {
+      cx.moveTo(X(0), Y(p));
+      cx.lineTo(X(N), Y(p));
+    }
+    cx.stroke();
+    cx.setLineDash([]);
+
+    // Empty state hint
+    if (!hits.length) {
+      cx.fillStyle = css("--mute");
+      cx.font = '13px "Source Sans 3", sans-serif';
+      cx.textAlign = "center";
+      cx.fillText("点击「开始」，观察经验曲线如何贴向理论线", L + pw / 2, T + ph / 2);
+      return;
+    }
+
+    // Empirical curve
+    cx.lineWidth = 2.1;
+    cx.strokeStyle = css("--trace");
+    cx.lineJoin = "round";
+    cx.beginPath();
+    cx.moveTo(X(0), Y(0));
+    for (var i = 0; i < hits.length; i++) {
+      var val = m === "c" ? hits[i] : hits[i] / (i + 1);
+      cx.lineTo(X(i + 1), Y(val));
+    }
+    cx.stroke();
+
+    // Ink Lock merge stroke near the end
+    if (locked && hits.length === N) {
+      var lockColor = css("--lock");
+      var endVal = m === "c" ? hits[N - 1] : hits[N - 1] / N;
+      var fromI = Math.max(0, N - Math.ceil(N * 0.08));
+      cx.strokeStyle = lockColor;
+      cx.lineWidth = 2.8;
+      cx.globalAlpha = 0.85;
+      cx.beginPath();
+      for (i = fromI; i < N; i++) {
+        val = m === "c" ? hits[i] : hits[i] / (i + 1);
+        if (i === fromI) cx.moveTo(X(i + 1), Y(val));
+        else cx.lineTo(X(i + 1), Y(val));
+      }
+      cx.stroke();
+      cx.globalAlpha = 1;
+
+      var r = lockFlash ? 7 : 4.5;
+      cx.fillStyle = lockColor;
+      cx.beginPath();
+      cx.arc(X(N), Y(endVal), r, 0, Math.PI * 2);
+      cx.fill();
+      if (lockFlash) {
+        cx.strokeStyle = lockColor;
+        cx.globalAlpha = 0.35;
+        cx.lineWidth = 2;
+        cx.beginPath();
+        cx.arc(X(N), Y(endVal), 12, 0, Math.PI * 2);
+        cx.stroke();
+        cx.globalAlpha = 1;
+      }
+    }
+
+    // Hover crosshair
+    if (hv > 0 && hv <= hits.length) {
+      var vv = m === "c" ? hits[hv - 1] : hits[hv - 1] / hv;
+      cx.strokeStyle = css("--mute");
+      cx.lineWidth = 1;
+      cx.setLineDash([3, 3]);
+      cx.beginPath();
+      cx.moveTo(X(hv), T);
+      cx.lineTo(X(hv), T + ph);
+      cx.stroke();
+      cx.setLineDash([]);
+      cx.fillStyle = css("--trace");
+      cx.beginPath();
+      cx.arc(X(hv), Y(vv), 4, 0, Math.PI * 2);
+      cx.fill();
+    }
+  }
+
+  function stat() {
+    var n = hits.length;
+    var h = n ? hits[n - 1] : 0;
+    var rate = n ? h / n : NaN;
+    var theory = K / 10;
+    var gap = n ? Math.abs(rate - theory) : NaN;
+
+    $("sn").textContent = n;
+    $("sh").textContent = h;
+    $("sr").textContent = n ? (rate * 100).toFixed(2) + "%" : "—";
+    $("sp").textContent = (K * 10) + "%";
+    $("sg").textContent = n ? (gap * 100).toFixed(2) + "%" : "—";
+
+    if (locked) {
+      $("sg").textContent = "0.00%";
+      $("gap-meta").textContent = "精确收敛";
+    } else if (n) {
+      $("gap-meta").textContent = "|命中率 − 理论|";
+    }
+  }
+
+  function setRunning(on) {
+    document.body.classList.toggle("is-running", on);
+    $("go").disabled = on;
+  }
+
+  function reset() {
+    clearInterval(timer);
+    timer = null;
+    hits = [];
+    nums = [];
+    hv = -1;
+    clearLock();
+    $("tip").hidden = true;
+    N = +$("n").value;
+    K = +$("k").value;
+    $("tb").innerHTML = "";
+    $("go").textContent = "开始";
+    setRunning(false);
+    stat();
+    draw();
+  }
+
+  function addRows(from) {
+    var s = "";
+    var markFreshFrom = Math.max(from, nums.length - 8);
+    for (var i = from; i < nums.length; i++) {
+      var hit = nums[i] <= K;
+      var fresh = !reduceMotion && i >= markFreshFrom;
+      s += '<tr class="' + (fresh ? "is-fresh" : "") + '"><td>' + (i + 1) + "</td><td>" + nums[i] +
+        '</td><td class="' + (hit ? "h" : "m") + '">' + (hit ? "命中" : "未命中") +
+        "</td><td>" + hits[i] + "</td></tr>";
+    }
+    $("tb").insertAdjacentHTML("beforeend", s);
+    var t = document.querySelector(".tw");
+    t.scrollTop = t.scrollHeight;
+  }
+
+  function finishRun() {
+    setRunning(false);
+    $("go").textContent = "再来一次";
+    var h = hits[hits.length - 1];
+    // Exact equality: hits * 10 === K * N
+    if (h * 10 === K * N) triggerLock();
+  }
+
+  function start() {
+    reset();
+    var step = Math.max(1, Math.ceil(N / 150));
+    $("go").textContent = "运行中…";
+    setRunning(true);
+    timer = setInterval(function () {
+      var from = nums.length;
+      for (var j = 0; j < step && nums.length < N; j++) {
+        var r = 1 + Math.floor(Math.random() * 10);
+        var prev = hits.length ? hits[hits.length - 1] : 0;
+        nums.push(r);
+        hits.push(prev + (r <= K ? 1 : 0));
+      }
+      addRows(from);
+      stat();
+      draw();
+      if (nums.length >= N) {
+        clearInterval(timer);
+        timer = null;
+        finishRun();
+      }
+    }, 30);
+  }
+
+  function hover(e) {
+    if (!hits.length) return;
+    var t = e.touches ? e.touches[0] : e;
+    var r = cv.getBoundingClientRect();
+    var i = Math.round((t.clientX - r.left - G.L) / G.pw * N);
+    i = Math.max(1, Math.min(hits.length, i));
+    hv = i;
+    draw();
+    var h = hits[i - 1];
+    var tip = $("tip");
+    tip.hidden = false;
+    tip.innerHTML =
+      "第 <b>" + i + "</b> 次<br>累计命中 <b>" + h +
+      "</b>（理论 " + (i * K / 10).toFixed(1) + "）<br>命中率 <b>" +
+      (h / i * 100).toFixed(1) + "%</b>";
+    var x = G.L + G.pw * i / N;
+    tip.style.left = (x > cv.clientWidth * 0.6 ? x - tip.offsetWidth - 10 : x + 10) + "px";
+    tip.style.top = "14px";
+  }
+
+  function leave() {
+    hv = -1;
+    $("tip").hidden = true;
+    draw();
+  }
+
+  cv.addEventListener("mousemove", hover);
+  cv.addEventListener("mouseleave", leave);
+  cv.addEventListener("touchstart", hover, { passive: true });
+  cv.addEventListener("touchmove", hover, { passive: true });
+  cv.addEventListener("touchend", leave);
+
+  $("go").onclick = start;
+  $("rs").onclick = reset;
+  ["n", "k"].forEach(function (id) { $(id).onchange = reset; });
+  $("mode").onchange = draw;
+  window.addEventListener("resize", draw);
+
+  reset();
+})();
+</script>
+</body>
+</html>
