@@ -1133,13 +1133,13 @@ tr.is-fresh td {
 
   $("go").onclick = start;
   $("rs").onclick = reset;
-  $("preview-lock").onclick = function () {
-    clearLock();
-    $("sg").textContent = "0.00%";
-    $("sr").textContent = (K * 10) + "%";
-    $("sp").textContent = (K * 10) + "%";
-    triggerLock();
-  };
+  // $("preview-lock").onclick = function () {
+  //   clearLock();
+  //   $("sg").textContent = "0.00%";
+  //   $("sr").textContent = (K * 10) + "%";
+  //   $("sp").textContent = (K * 10) + "%";
+  //   triggerLock();
+  // };
   ["n", "k", "rng"].forEach(function (id) { $(id).onchange = reset; });
   $("mode").onchange = draw;
   window.addEventListener("resize", draw);
