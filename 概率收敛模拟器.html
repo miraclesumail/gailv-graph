@@ -4,59 +4,37 @@
 <meta charset="utf-8">
 <title>概率收敛模拟器</title>
 <meta name="description" content="概率模拟工具：每次随机生成1到10的整数，小于等于阈值算命中。用曲线展示累计命中次数或命中率，并与理论概率直线对比，演示大数定律。">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root {
-  --paper: #e7ebf1;
-  --ink: #162033;
-  --mute: #5c6b82;
-  --panel: #f7f9fc;
-  --rule: #c5cedc;
-  --trace: #2457e6;
-  --theory: #c45c26;
-  --hit: #1f7a45;
-  --miss: #b42318;
-  --lock: #1f7a45;
-  --shadow: 0 1px 0 rgba(22, 32, 51, 0.04), 0 10px 28px rgba(22, 32, 51, 0.06);
-  --radius: 12px;
+  --ink: #3d3228;
+  --mute: #8a7a6a;
+  --glass: rgba(255, 250, 245, 0.62);
+  --glass-strong: rgba(255, 252, 248, 0.78);
+  --glass-inner: rgba(255, 249, 243, 0.7);
+  --rule: rgba(120, 95, 70, 0.18);
+  --trace: #b85a2a;
+  --theory: #6d8a5e;
+  --hit: #4f8a52;
+  --miss: #b85c4a;
+  --lock: #5a8a55;
+  --shadow: 0 6px 24px rgba(80, 55, 35, 0.09), 0 2px 6px rgba(80, 55, 35, 0.05);
+  --radius-out: 20px;
+  --radius-in: 18px;
+  --radius-cell: 12px;
+  /* 固定一套秋色描边：琥珀 → 暖粉 → 鼠尾草 */
+  --border-grad: linear-gradient(135deg, #e2c08a 0%, #d9a8a8 50%, #9bb8b0 100%);
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --font-display: "Fraunces", "Songti SC", serif;
   --font-body: "Source Sans 3", "PingFang SC", "Noto Sans SC", sans-serif;
   --font-mono: "IBM Plex Mono", "SF Mono", ui-monospace, monospace;
-  color-scheme: light dark;
+  --panel: rgba(255, 248, 240, 0.55);
+  --paper: transparent;
+  color-scheme: light;
   box-sizing: border-box;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --paper: #121820;
-    --ink: #e8eef8;
-    --mute: #8b9bb3;
-    --panel: #1a222e;
-    --rule: #2c384c;
-    --trace: #6b93ff;
-    --theory: #ff9a5c;
-    --hit: #69db7c;
-    --miss: #ff8787;
-    --lock: #69db7c;
-    --shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 12px 32px rgba(0, 0, 0, 0.35);
-  }
-}
-
-:root[data-theme="dark"] {
-  --paper: #121820;
-  --ink: #e8eef8;
-  --mute: #8b9bb3;
-  --panel: #1a222e;
-  --rule: #2c384c;
-  --trace: #6b93ff;
-  --theory: #ff9a5c;
-  --hit: #69db7c;
-  --miss: #ff8787;
-  --lock: #69db7c;
-  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 12px 32px rgba(0, 0, 0, 0.35);
 }
 
 *,
@@ -65,10 +43,43 @@
 
 html, body { margin: 0; min-height: 100%; }
 
+html {
+  -ms-touch-action: manipulation;
+  touch-action: manipulation;
+}
+
+/* 隐藏滚动条，仍可滚动 */
+html,
+body,
+.tw {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.tw::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 body {
+  position: relative;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  /* 再浅约 20%，保留秋色层次 */
   background:
-    linear-gradient(180deg, rgba(36, 87, 230, 0.035), transparent 28%),
-    var(--paper);
+    radial-gradient(ellipse 90% 60% at 15% 10%, rgba(255, 228, 190, 0.34), transparent 55%),
+    radial-gradient(ellipse 70% 50% at 88% 18%, rgba(210, 150, 135, 0.18), transparent 50%),
+    radial-gradient(ellipse 80% 55% at 50% 100%, rgba(165, 130, 145, 0.14), transparent 55%),
+    linear-gradient(165deg,
+      #f6e6d2 0%,
+      #efd4b6 22%,
+      #e6b89a 48%,
+      #d4a4a4 72%,
+      #b4a8b4 100%);
   background-attachment: fixed;
   color: var(--ink);
   font: 15px/1.55 var(--font-body);
@@ -79,28 +90,65 @@ body {
     max(16px, env(safe-area-inset-left));
 }
 
-/* Faint graph-paper grid on the page */
-body::before {
-  content: "";
+/* Falling leaves layer */
+.leaves {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: -1;
-  opacity: 0.45;
-  background-image:
-    linear-gradient(var(--rule) 1px, transparent 1px),
-    linear-gradient(90deg, var(--rule) 1px, transparent 1px);
-  background-size: 28px 28px;
-  mask-image: radial-gradient(ellipse 80% 70% at 50% 20%, black 20%, transparent 75%);
+  z-index: 0;
+  overflow: hidden;
+}
+
+.leaf {
+  position: absolute;
+  top: -12%;
+  width: var(--size, 28px);
+  height: var(--size, 28px);
+  opacity: 0.62;
+  color: var(--leaf-color, #b8956a);
+  /* 每片叶子各自 --dur / --tx / --ty / --spin */
+  animation: leaf-fall var(--dur, 16s) linear infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+  transition: color 0.4s ease, filter 0.4s ease, opacity 0.4s ease;
+}
+
+.leaf.is-lock-flash {
+  color: var(--lock) !important;
+  opacity: 0.9;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--lock) 45%, transparent));
+}
+
+.leaf svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 1px 2px rgba(60, 30, 10, 0.14));
+}
+
+/* 90°=竖直向下；40°–70° 为偏右下斜落（屏幕坐标） */
+@keyframes leaf-fall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  6% { opacity: 0.62; }
+  85% { opacity: 0.42; }
+  100% {
+    transform: translate3d(var(--tx, 30vh), var(--ty, 120vh), 0) rotate(var(--spin, 360deg));
+    opacity: 0.15;
+  }
 }
 
 .wrap {
+  position: relative;
+  z-index: 1;
   max-width: 920px;
   margin: 0 auto;
 }
 
 .hero {
-  margin-bottom: 1rem;
+  margin-bottom: 1.15rem;
 }
 
 .hero h1 {
@@ -110,6 +158,7 @@ body::before {
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
+  color: var(--ink);
 }
 
 .hero__lede {
@@ -119,13 +168,37 @@ body::before {
   font-size: 0.95rem;
 }
 
-.panel {
-  position: relative;
-  background: var(--panel);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius);
+/* —— Glass + 固定渐变描边 —— */
+.glass {
+  padding: 2px;
+  border-radius: var(--radius-out);
+  background: var(--border-grad);
   box-shadow: var(--shadow);
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.9rem;
+}
+
+.glass__inner {
+  border-radius: var(--radius-in);
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(1.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  overflow: hidden;
+}
+
+/* 指标小卡片：普通实底，不用毛玻璃 / 渐变描边 */
+.glass-cell {
+  min-width: 0;
+  border-radius: var(--radius-cell);
+  border: 1px solid var(--rule);
+  background: rgba(255, 252, 248, 0.92);
+  box-shadow: 0 1px 3px rgba(80, 55, 35, 0.04);
+}
+
+.glass-cell__inner {
+  height: 100%;
+  border-radius: inherit;
+  padding: 0.55rem 0.65rem;
 }
 
 .instrument {
@@ -156,11 +229,14 @@ button {
   font-size: 0.92rem;
   min-height: 2.25rem;
   padding: 0.4rem 0.75rem;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--rule);
-  background: var(--panel);
+  background: var(--glass-strong);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: var(--ink);
-  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+  transition: border-color 0.3s var(--ease), background 0.3s var(--ease),
+    transform 0.3s var(--ease), box-shadow 0.3s var(--ease);
 }
 
 select {
@@ -178,7 +254,9 @@ select {
 
 button { cursor: pointer; font-weight: 600; }
 
-button:hover { border-color: color-mix(in srgb, var(--trace) 35%, var(--rule)); }
+button:hover {
+  border-color: color-mix(in srgb, var(--trace) 40%, var(--rule));
+}
 
 button:focus-visible,
 select:focus-visible {
@@ -188,18 +266,19 @@ select:focus-visible {
 }
 
 .btn-primary {
-  background: var(--trace);
-  border-color: var(--trace);
+  background: #b85a2a;
+  border-color: transparent;
   color: #fff;
+  box-shadow: 0 2px 8px rgba(184, 90, 42, 0.22);
 }
 
 .btn-primary:hover {
-  filter: brightness(1.05);
-  border-color: var(--trace);
+  filter: brightness(1.06);
+  border-color: transparent;
 }
 
 .btn-ghost {
-  background: transparent;
+  background: rgba(255, 248, 240, 0.35);
 }
 
 .instrument__actions {
@@ -213,18 +292,12 @@ body.is-running .btn-primary {
   pointer-events: none;
 }
 
-body.is-running .instrument {
-  animation: instrument-pulse 1.8s ease-in-out infinite;
-}
-
-@keyframes instrument-pulse {
-  0%, 100% { box-shadow: inset 0 0 0 0 transparent; }
-  50% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--trace) 22%, transparent); }
+body.is-running .glass.instrument-glass {
+  box-shadow: 0 4px 20px rgba(80, 55, 35, 0.06), 0 0 0 1px rgba(184, 90, 42, 0.12);
 }
 
 .chart-card {
   padding: 0.85rem 0.9rem 0.75rem;
-  overflow: hidden;
 }
 
 .chart-stage {
@@ -236,18 +309,20 @@ canvas {
   height: min(42vh, 320px);
   display: block;
   touch-action: pan-y;
-  border-radius: 8px;
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--paper) 65%, var(--panel)), var(--panel));
+  border-radius: 12px;
+  background: rgba(255, 248, 240, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.25);
 }
 
 .tip {
   position: absolute;
   z-index: 2;
   pointer-events: none;
-  background: var(--panel);
-  border: 1px solid var(--rule);
-  border-radius: 8px;
+  background: var(--glass-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 10px;
   padding: 0.45rem 0.65rem;
   font-size: 0.75rem;
   font-family: var(--font-mono);
@@ -288,7 +363,8 @@ canvas {
   transition: opacity 280ms ease, transform 280ms ease;
 }
 
-.chart-card.is-locked .legend__lock {
+.chart-card.is-locked .legend__lock,
+.glass.is-locked .legend__lock {
   opacity: 1;
   transform: translateY(0);
 }
@@ -300,8 +376,10 @@ canvas {
   z-index: 1;
   padding: 0.2rem 0.5rem;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--lock) 40%, var(--rule));
-  background: color-mix(in srgb, var(--lock) 12%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--lock) 40%, transparent);
+  background: color-mix(in srgb, var(--lock) 14%, rgba(255, 248, 240, 0.7));
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: var(--lock);
   font-family: var(--font-mono);
   font-size: 0.68rem;
@@ -334,14 +412,6 @@ canvas {
   padding: 0.75rem 0.9rem;
 }
 
-.readout__cell {
-  padding: 0.55rem 0.65rem;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: color-mix(in srgb, var(--paper) 55%, var(--panel));
-  min-width: 0;
-}
-
 .readout__label {
   display: block;
   color: var(--mute);
@@ -359,12 +429,6 @@ canvas {
   letter-spacing: -0.02em;
 }
 
-.gap {
-  border-color: color-mix(in srgb, var(--trace) 22%, var(--rule));
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--trace) 8%, var(--panel)), var(--panel));
-}
-
 .gap__meta {
   display: block;
   margin-top: 0.15rem;
@@ -376,8 +440,7 @@ canvas {
 
 .gap.is-locked {
   border-color: color-mix(in srgb, var(--lock) 45%, var(--rule));
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--lock) 14%, var(--panel)), var(--panel));
+  background: color-mix(in srgb, var(--lock) 8%, rgba(255, 252, 248, 0.95));
   box-shadow: inset 3px 0 0 var(--lock);
 }
 
@@ -392,8 +455,6 @@ canvas {
   40% { transform: scale(1.08); }
   100% { transform: scale(1); }
 }
-
-.table-card { padding: 0; }
 
 .table-card__head {
   padding: 0.7rem 1rem 0.45rem;
@@ -427,7 +488,9 @@ th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--panel);
+  background: rgba(255, 248, 240, 0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   color: var(--mute);
   font-weight: 500;
   font-size: 0.72rem;
@@ -443,8 +506,16 @@ tr.is-fresh td {
 }
 
 @keyframes row-in {
-  from { opacity: 0; transform: translateY(6px); background: color-mix(in srgb, var(--trace) 10%, transparent); }
-  to { opacity: 1; transform: none; background: transparent; }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    background: color-mix(in srgb, var(--trace) 10%, transparent);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    background: transparent;
+  }
 }
 
 @media (max-width: 720px) {
@@ -458,7 +529,7 @@ tr.is-fresh td {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  body.is-running .instrument,
+  .leaf,
   .chart-card.is-locking,
   .gap.is-locking .readout__value,
   tr.is-fresh td {
@@ -474,93 +545,121 @@ tr.is-fresh td {
 </style>
 </head>
 <body>
+<div class="leaves" id="leaves" aria-hidden="true"></div>
+
 <div class="wrap">
   <header class="hero">
     <h1>概率收敛模拟器</h1>
     <p class="hero__lede">每次随机抽取 1–10，数值 ≤ 阈值记为命中。看着经验曲线如何贴向理论概率——这就是大数定律。</p>
   </header>
 
-  <section class="panel instrument" aria-label="模拟参数">
-    <label class="field">
-      <span>试验次数</span>
-      <select id="n" aria-label="试验次数">
-        <option>100</option><option>200</option><option>300</option><option>400</option>
-        <option selected>500</option><option>600</option><option>1000</option><option>5000</option>
-      </select>
-    </label>
-    <label class="field">
-      <span>命中条件 · 随机 ≤</span>
-      <select id="k" aria-label="命中阈值">
-        <option>1</option><option>2</option><option>3</option><option>4</option>
-        <option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option>
-      </select>
-    </label>
-    <label class="field">
-      <span>纵轴</span>
-      <select id="mode" aria-label="纵轴模式">
-        <option value="c">命中次数</option>
-        <option value="r">命中率</option>
-      </select>
-    </label>
-    <div class="instrument__actions">
-      <button class="btn-primary" id="go" type="button">开始</button>
-      <button class="btn-ghost" id="rs" type="button">重置</button>
-    </div>
-  </section>
+  <div class="glass instrument-glass">
+    <section class="glass__inner instrument" aria-label="模拟参数">
+      <label class="field">
+        <span>试验次数</span>
+        <select id="n" aria-label="试验次数">
+          <option>100</option><option>200</option><option>300</option><option>400</option>
+          <option selected>500</option><option>600</option><option>1000</option><option>5000</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>命中条件 · 随机 ≤</span>
+        <select id="k" aria-label="命中阈值">
+          <option>1</option><option>2</option><option>3</option><option>4</option>
+          <option selected>5</option><option>6</option><option>7</option><option>8</option><option>9</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>纵轴</span>
+        <select id="mode" aria-label="纵轴模式">
+          <option value="c">命中次数</option>
+          <option value="r">命中率</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>随机源</span>
+        <select id="rng" aria-label="随机数生成方式">
+          <option value="math" selected>Math.random</option>
+          <option value="crypto">crypto.getRandomValues</option>
+        </select>
+      </label>
+      <div class="instrument__actions">
+        <button class="btn-primary" id="go" type="button">开始</button>
+        <button class="btn-ghost" id="rs" type="button">重置</button>
+        <!-- <button class="btn-ghost" id="preview-lock" type="button" title="预览精确收敛效果">预览收敛</button> -->
+      </div>
+    </section>
+  </div>
 
-  <section class="panel chart-card" id="chart-card">
-    <div class="lock-badge" aria-hidden="true">LOCKED · rate = p</div>
-    <div class="chart-stage">
-      <canvas id="cv" role="img" aria-label="命中曲线与理论线对比图"></canvas>
-      <div class="tip" id="tip" hidden></div>
-    </div>
-    <div class="legend">
-      <span><i style="background:var(--trace)"></i>实际曲线</span>
-      <span><i style="background:var(--theory)"></i>理论线</span>
-      <span class="legend__lock" id="legend-lock">本次命中率与理论值一致</span>
-    </div>
-  </section>
+  <div class="glass">
+    <section class="glass__inner chart-card" id="chart-card">
+      <div class="lock-badge" aria-hidden="true">LOCKED · rate = p</div>
+      <div class="chart-stage">
+        <canvas id="cv" role="img" aria-label="命中曲线与理论线对比图"></canvas>
+        <div class="tip" id="tip" hidden></div>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--trace)"></i>实际曲线</span>
+        <span><i style="background:var(--theory)"></i>理论线</span>
+        <span class="legend__lock" id="legend-lock">本次命中率与理论值一致</span>
+      </div>
+    </section>
+  </div>
 
-  <section class="panel readout" aria-live="polite">
-    <div class="readout__cell gap" id="gap-cell">
-      <span class="readout__label">收敛差 Gap</span>
-      <span class="readout__value" id="sg">—</span>
-      <span class="gap__meta" id="gap-meta">|命中率 − 理论|</span>
-    </div>
-    <div class="readout__cell">
-      <span class="readout__label">已试</span>
-      <span class="readout__value" id="sn">0</span>
-    </div>
-    <div class="readout__cell">
-      <span class="readout__label">命中</span>
-      <span class="readout__value" id="sh">0</span>
-    </div>
-    <div class="readout__cell">
-      <span class="readout__label">命中率</span>
-      <span class="readout__value" id="sr">—</span>
-    </div>
-    <div class="readout__cell">
-      <span class="readout__label">理论</span>
-      <span class="readout__value" id="sp">50%</span>
-    </div>
-  </section>
+  <div class="glass">
+    <section class="glass__inner readout" aria-live="polite">
+      <div class="glass-cell gap" id="gap-cell">
+        <div class="glass-cell__inner">
+          <span class="readout__label">收敛差 Gap</span>
+          <span class="readout__value" id="sg">—</span>
+          <span class="gap__meta" id="gap-meta">|命中率 − 理论|</span>
+        </div>
+      </div>
+      <div class="glass-cell">
+        <div class="glass-cell__inner">
+          <span class="readout__label">已试</span>
+          <span class="readout__value" id="sn">0</span>
+        </div>
+      </div>
+      <div class="glass-cell">
+        <div class="glass-cell__inner">
+          <span class="readout__label">命中</span>
+          <span class="readout__value" id="sh">0</span>
+        </div>
+      </div>
+      <div class="glass-cell">
+        <div class="glass-cell__inner">
+          <span class="readout__label">命中率</span>
+          <span class="readout__value" id="sr">—</span>
+        </div>
+      </div>
+      <div class="glass-cell">
+        <div class="glass-cell__inner">
+          <span class="readout__label">理论</span>
+          <span class="readout__value" id="sp">50%</span>
+        </div>
+      </div>
+    </section>
+  </div>
 
-  <section class="panel table-card">
-    <div class="table-card__head">试验记录</div>
-    <div class="tw">
-      <table>
-        <thead>
-          <tr>
-            <th>第几次</th>
-            <th>随机数</th>
-            <th>结果</th>
-            <th>累计命中</th>
-          </tr>
-        </thead>
-        <tbody id="tb"></tbody>
-      </table>
-    </div>
-  </section>
+  <div class="glass">
+    <section class="glass__inner table-card">
+      <div class="table-card__head">试验记录</div>
+      <div class="tw">
+        <table>
+          <thead>
+            <tr>
+              <th>第几次</th>
+              <th>随机数</th>
+              <th>结果</th>
+              <th>累计命中</th>
+            </tr>
+          </thead>
+          <tbody id="tb"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
 </div>
 
 <script>
@@ -579,11 +678,132 @@ tr.is-fresh td {
   var locked = false;
   var lockFlash = 0;
   var lockTimer = null;
+  var leafFlashTimer = null;
   var G = { L: 48, T: 16, pw: 1, ph: 1 };
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var lockAudioCtx = null;
+
+  /* —— Autumn leaf field —— */
+  var LEAF_SVGS = [
+    /* maple */
+    '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><path d="M32 58V38M32 38c0-2 1-4 3-6 4-4 10-3 14-1 1 1 2-1 1-2-3-5-2-11 2-15 1-1-1-2-2-1-4 3-10 2-14-2-2-2-4-3-6-3s-4 1-6 3c-4 4-10 5-14 2-1-1-3 0-2 1 4 4 5 10 2 15-1 1 0 3 1 2 4-2 10-3 14 1 2 2 3 4 3 6z" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 38c-3-5-2-12 0-16M32 38c3-5 2-12 0-16M26 42l-6 4M38 42l6 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    /* oak */
+    '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><path d="M32 56V34M32 34c8-1 14-7 14-14 0-8-6-14-14-14s-14 6-14 14c0 7 6 13 14 14z" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 26c2 1 4 0 5-2M42 26c-2 1-4 0-5-2M27 18c1 2 3 3 5 2M37 18c-1 2-3 3-5 2M24 32c3 0 5-1 6-3M40 32c-3 0-5-1-6-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    /* birch */
+    '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><path d="M32 58V36M32 8c10 6 14 16 14 26 0 10-4 16-14 22C22 50 18 44 18 34S22 14 32 8z" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M32 14v22M26 20c2 2 4 3 6 3M38 20c-2 2-4 3-6 3M25 30c3 2 5 3 7 3M39 30c-3 2-5 3-7 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+    /* ginkgo */
+    '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg"><path d="M32 58V36M18 36c0-14 6-26 14-28 8 2 14 14 14 28H18z" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 34c4-8 7-14 10-18M42 34c-4-8-7-14-10-18M26 28h12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'
+  ];
+  var LEAF_COLORS = ["#c4a07a", "#b8956a", "#c09080", "#a88868", "#b8a078", "#9a7a5a"];
+
+  function spawnLeaves() {
+    var root = $("leaves");
+    if (!root || reduceMotion) return;
+    var count = window.innerWidth < 720 ? 12 : 19;
+    var html = "";
+    for (var i = 0; i < count; i++) {
+      var size = 19 + Math.random() * 24;
+      /* 斜落偏右，起点略靠左，避免很快飘出视野 */
+      var left = -15 + Math.random() * 90;
+      /* 各自速率：约 9s–24s 飘完一程 */
+      var dur = 9 + Math.random() * 15;
+      var delay = -Math.random() * 18;
+      /* 40°–70°：90°=竖直向下，角度越小越偏右 */
+      var angle = 40 + Math.random() * 30;
+      var rad = angle * Math.PI / 180;
+      var ty = 125; /* vh */
+      var tx = ty * Math.cos(rad) / Math.sin(rad);
+      var spin = (200 + Math.random() * 320) * (Math.random() < 0.5 ? -1 : 1);
+      var color = LEAF_COLORS[i % LEAF_COLORS.length];
+      var svg = LEAF_SVGS[i % LEAF_SVGS.length];
+      html += '<div class="leaf" data-color="' + color + '" style="left:' + left.toFixed(1) +
+        '%;--size:' + size.toFixed(1) + 'px;--dur:' + dur.toFixed(2) + 's;--delay:' +
+        delay.toFixed(2) + 's;--tx:' + tx.toFixed(2) + 'vh;--ty:' + ty + 'vh;--spin:' +
+        spin.toFixed(0) + 'deg;--leaf-color:' + color + '">' + svg + "</div>";
+    }
+    root.innerHTML = html;
+  }
 
   function css(v) {
     return getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  }
+
+  /** 精确收敛：6–10 片落叶临时变绿再恢复 */
+  function flashLeavesGreen() {
+    if (reduceMotion) return;
+    /* 当前已在屏幕上的叶子全部变绿；之后新生成的仍用原色 */
+    var leaves = Array.prototype.slice.call(document.querySelectorAll(".leaf"));
+    if (!leaves.length) return;
+    var green = css("--lock") || "#5a8a55";
+    leaves.forEach(function (el) {
+      el.style.setProperty("--leaf-color", green);
+      el.classList.add("is-lock-flash");
+    });
+    if (leafFlashTimer) clearTimeout(leafFlashTimer);
+    leafFlashTimer = setTimeout(function () {
+      leaves.forEach(function (el) {
+        var orig = el.getAttribute("data-color");
+        if (orig) el.style.setProperty("--leaf-color", orig);
+        el.classList.remove("is-lock-flash");
+      });
+      leafFlashTimer = null;
+    }, 1400);
+  }
+
+  /** 极短咔嗒 / 合页声（Web Audio，无外部文件） */
+  function playLockClick() {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!lockAudioCtx) lockAudioCtx = new Ctx();
+      var ctx = lockAudioCtx;
+      if (ctx.state === "suspended") ctx.resume();
+      var t = ctx.currentTime;
+
+      var len = Math.floor(ctx.sampleRate * 0.045);
+      var buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      var data = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.1));
+      }
+      var noise = ctx.createBufferSource();
+      noise.buffer = buf;
+      var bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 1650;
+      bp.Q.value = 1.4;
+      var g1 = ctx.createGain();
+      g1.gain.setValueAtTime(0.2, t);
+      g1.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      noise.connect(bp);
+      bp.connect(g1);
+      g1.connect(ctx.destination);
+      noise.start(t);
+
+      var osc = ctx.createOscillator();
+      var g2 = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(480, t);
+      osc.frequency.exponentialRampToValueAtTime(160, t + 0.07);
+      g2.gain.setValueAtTime(0.11, t);
+      g2.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      osc.connect(g2);
+      g2.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.1);
+    } catch (e) { /* ignore */ }
+  }
+
+  function clearLeafFlash() {
+    if (leafFlashTimer) {
+      clearTimeout(leafFlashTimer);
+      leafFlashTimer = null;
+    }
+    Array.prototype.forEach.call(document.querySelectorAll(".leaf.is-lock-flash"), function (el) {
+      var orig = el.getAttribute("data-color");
+      if (orig) el.style.setProperty("--leaf-color", orig);
+      el.classList.remove("is-lock-flash");
+    });
   }
 
   function clearLock() {
@@ -593,6 +813,7 @@ tr.is-fresh td {
       clearTimeout(lockTimer);
       lockTimer = null;
     }
+    clearLeafFlash();
     chartCard.classList.remove("is-locked", "is-locking");
     gapCell.classList.remove("is-locked", "is-locking");
     $("gap-meta").textContent = "|命中率 − 理论|";
@@ -604,6 +825,8 @@ tr.is-fresh td {
     chartCard.classList.add("is-locked", "is-locking");
     gapCell.classList.add("is-locked", "is-locking");
     $("gap-meta").textContent = "精确收敛";
+    flashLeavesGreen();
+    playLockClick();
     if (lockTimer) clearTimeout(lockTimer);
     lockTimer = setTimeout(function () {
       chartCard.classList.remove("is-locking");
@@ -634,16 +857,12 @@ tr.is-fresh td {
     function X(i) { return L + pw * i / N; }
     function Y(v) { return T + ph * (1 - v / ymax); }
 
-    // Plot panel fill
-    cx.fillStyle = css("--panel");
-    cx.globalAlpha = 0.35;
+    cx.fillStyle = "rgba(255, 248, 240, 0.35)";
     cx.fillRect(L, T, pw, ph);
-    cx.globalAlpha = 1;
 
-    // Grid
     cx.font = '11px "IBM Plex Mono", monospace';
     cx.fillStyle = css("--mute");
-    cx.strokeStyle = css("--rule");
+    cx.strokeStyle = "rgba(140, 100, 70, 0.22)";
     cx.lineWidth = 1;
     for (var g = 0; g <= 5; g++) {
       var v = ymax * g / 5;
@@ -667,7 +886,6 @@ tr.is-fresh td {
       cx.fillText(String(Math.round(N * g / 5)), x, H - 8);
     }
 
-    // Theory line
     cx.lineWidth = 1.6;
     cx.strokeStyle = css("--theory");
     cx.setLineDash([5, 4]);
@@ -682,7 +900,6 @@ tr.is-fresh td {
     cx.stroke();
     cx.setLineDash([]);
 
-    // Empty state hint
     if (!hits.length) {
       cx.fillStyle = css("--mute");
       cx.font = '13px "Source Sans 3", sans-serif';
@@ -691,7 +908,6 @@ tr.is-fresh td {
       return;
     }
 
-    // Empirical curve
     cx.lineWidth = 2.1;
     cx.strokeStyle = css("--trace");
     cx.lineJoin = "round";
@@ -703,7 +919,6 @@ tr.is-fresh td {
     }
     cx.stroke();
 
-    // Ink Lock merge stroke near the end
     if (locked && hits.length === N) {
       var lockColor = css("--lock");
       var endVal = m === "c" ? hits[N - 1] : hits[N - 1] / N;
@@ -736,7 +951,6 @@ tr.is-fresh td {
       }
     }
 
-    // Hover crosshair
     if (hv > 0 && hv <= hits.length) {
       var vv = m === "c" ? hits[hv - 1] : hits[hv - 1] / hv;
       cx.strokeStyle = css("--mute");
@@ -816,22 +1030,63 @@ tr.is-fresh td {
     setRunning(false);
     $("go").textContent = "再来一次";
     var h = hits[hits.length - 1];
-    // Exact equality: hits * 10 === K * N
     if (h * 10 === K * N) triggerLock();
   }
 
+  /** 拒绝采样：均匀整数 [min, max] */
+  function getSecureRandomInt(min, max) {
+    if (min > max) throw new Error("最小值不能大于最大值");
+    var range = max - min + 1;
+    var maxUint32 = 0xFFFFFFFF;
+    var maxValidValue = Math.floor(maxUint32 / range) * range;
+    var array = new Uint32Array(1);
+    var randomValue;
+    do {
+      crypto.getRandomValues(array);
+      randomValue = array[0];
+    } while (randomValue >= maxValidValue);
+    return min + (randomValue % range);
+  }
+
+  function canUseCrypto() {
+    return !!(window.isSecureContext && window.crypto && typeof crypto.getRandomValues === "function");
+  }
+
+  function rollDie() {
+    if ($("rng").value === "crypto") {
+      if (!canUseCrypto()) {
+        throw new Error("当前环境不支持 crypto.getRandomValues（需 Secure Context，如 https / localhost / 127.0.0.1）");
+      }
+      return getSecureRandomInt(1, 10);
+    }
+    return 1 + Math.floor(Math.random() * 10);
+  }
+
   function start() {
+    if ($("rng").value === "crypto" && !canUseCrypto()) {
+      alert("当前页面无法使用 crypto.getRandomValues，请用 https、localhost 或 127.0.0.1 打开，或改选 Math.random。");
+      return;
+    }
     reset();
     var step = Math.max(1, Math.ceil(N / 150));
     $("go").textContent = "运行中…";
     setRunning(true);
     timer = setInterval(function () {
       var from = nums.length;
-      for (var j = 0; j < step && nums.length < N; j++) {
-        var r = 1 + Math.floor(Math.random() * 10);
-        var prev = hits.length ? hits[hits.length - 1] : 0;
-        nums.push(r);
-        hits.push(prev + (r <= K ? 1 : 0));
+      try {
+        for (var j = 0; j < step && nums.length < N; j++) {
+          var r = rollDie();
+          var prev = hits.length ? hits[hits.length - 1] : 0;
+          nums.push(r);
+          hits.push(prev + (r <= K ? 1 : 0));
+        }
+      } catch (err) {
+        clearInterval(timer);
+        timer = null;
+        setRunning(false);
+        $("go").textContent = "开始";
+        alert(err.message || String(err));
+        return;
       }
       addRows(from);
       stat();
@@ -878,10 +1133,29 @@ tr.is-fresh td {
 
   $("go").onclick = start;
   $("rs").onclick = reset;
-  ["n", "k"].forEach(function (id) { $(id).onchange = reset; });
+  $("preview-lock").onclick = function () {
+    clearLock();
+    $("sg").textContent = "0.00%";
+    $("sr").textContent = (K * 10) + "%";
+    $("sp").textContent = (K * 10) + "%";
+    triggerLock();
+  };
+  ["n", "k", "rng"].forEach(function (id) { $(id).onchange = reset; });
   $("mode").onchange = draw;
   window.addEventListener("resize", draw);
 
+  /* 禁止双指缩放（部分 iOS 会忽略 viewport user-scalable） */
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener("gesturechange", function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener("gestureend", function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener("touchmove", function (e) {
+    if (e.touches && e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener("wheel", function (e) {
+    if (e.ctrlKey) e.preventDefault();
+  }, { passive: false });
+
+  spawnLeaves();
   reset();
 })();
 </script>
